@@ -1,58 +1,275 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Tu Voz - Backend Laravel Mailpit
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Microservicio Laravel para enviar correos de prueba del sistema Tu Voz 2.0 mediante Mailpit.
 
-## About Laravel
+Este proyecto no administra elecciones ni votantes. Su responsabilidad es recibir solicitudes HTTP desde el backend principal en CodeIgniter y enviar correos relacionados con:
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Credenciales de votacion.
+- Certificados de participacion.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+En desarrollo usa Mailpit como servidor SMTP local, por lo que los correos no salen a buzones reales.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Stack
 
-## Learning Laravel
+- Laravel 13.
+- PHP 8.3 o superior.
+- Mailpit para captura local de correos.
+- PHPUnit para pruebas.
+- Vite/Tailwind incluidos por el esqueleto Laravel, aunque el flujo principal es API.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Requisitos
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- PHP 8.3 o superior.
+- Composer.
+- Node.js y npm si se necesita compilar assets.
+- Mailpit ejecutandose localmente.
+- Backend CodeIgniter Tu Voz configurado para consumir este servicio.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Puertos usados normalmente en desarrollo:
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```txt
+Laravel Mailpit backend: http://127.0.0.1:8013
+Mailpit SMTP:            127.0.0.1:1025
+Mailpit UI:              http://127.0.0.1:8025
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Instalacion
 
-## Contributing
+```powershell
+composer install
+Copy-Item .env.example .env
+php artisan key:generate
+php artisan migrate
+npm install
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Si no se van a tocar assets del frontend Laravel, `npm install` no es necesario para probar los endpoints de correo.
 
-## Code of Conduct
+## Configuracion
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+El archivo `.env.example` ya viene preparado para Mailpit:
 
-## Security Vulnerabilities
+```dotenv
+APP_NAME="Tu Voz Mailpit Backend"
+APP_ENV=local
+APP_DEBUG=true
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+MAIL_MAILER=smtp
+MAIL_HOST=127.0.0.1
+MAIL_PORT=1025
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_ENCRYPTION=null
+MAIL_FROM_ADDRESS="tuvoz-noreply@info.puce.edu.ec"
+MAIL_FROM_NAME="${APP_NAME}"
+```
 
-## License
+Por defecto el proyecto usa SQLite:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```dotenv
+DB_CONNECTION=sqlite
+```
+
+Si el archivo de base de datos no existe, se puede crear antes de migrar:
+
+```powershell
+New-Item -ItemType File -Force database/database.sqlite
+php artisan migrate
+```
+
+## Levantar En Desarrollo
+
+1. Levantar Mailpit.
+
+```powershell
+mailpit
+```
+
+2. Levantar Laravel en el puerto esperado por CodeIgniter.
+
+```powershell
+php artisan serve --host=127.0.0.1 --port=8013
+```
+
+3. Abrir la bandeja de Mailpit:
+
+```txt
+http://127.0.0.1:8025
+```
+
+## Integracion Con CodeIgniter
+
+El backend principal `server-backend` consume este servicio desde la variable:
+
+```dotenv
+tuvoz.mailpit_backend_url=http://127.0.0.1:8013
+```
+
+Cuando CodeIgniter genera claves de votacion o detecta que un votante termino su proceso, llama a los endpoints de este proyecto para enviar el correo correspondiente hacia Mailpit.
+
+## Endpoints
+
+Base local recomendada:
+
+```txt
+http://127.0.0.1:8013
+```
+
+### Enviar Credenciales De Votacion
+
+```http
+POST /api/v1/emails/voting-credentials
+Content-Type: application/json
+```
+
+Payload:
+
+```json
+{
+  "recipient_email": "votante@puce.edu.ec",
+  "recipient_name": "NOMBRE DEL VOTANTE",
+  "process_title": "PROCESO ELECTORAL - REPRESENTANTE ESTUDIANTIL FEUCE - PERIODO 2025-02",
+  "voting_date": "2025-12-10",
+  "start_time": "08h00",
+  "end_time": "16h00",
+  "system_url": "http://localhost:5173/login/votante",
+  "username": "CEDULA o PASAPORTE",
+  "password": "clave-generada",
+  "support_emails": [
+    "soporte1@puce.edu.ec",
+    "soporte2@puce.edu.ec"
+  ]
+}
+```
+
+Respuesta exitosa:
+
+```json
+{
+  "success": true,
+  "message": "Correo de credenciales enviado a Mailpit.",
+  "data": {
+    "endpoint": "voting-credentials",
+    "recipient_email": "votante@puce.edu.ec",
+    "subject": "Credenciales de votacion - Tu Voz PUCE",
+    "transport": "smtp"
+  }
+}
+```
+
+### Enviar Certificado De Participacion
+
+```http
+POST /api/v1/emails/voting-certificate
+Content-Type: application/json
+```
+
+Payload:
+
+```json
+{
+  "recipient_email": "votante@puce.edu.ec",
+  "recipient_name": "NOMBRE DEL VOTANTE",
+  "id_number": "1750000000",
+  "process_title": "Representante Estudiantil FEUCE - 2025/02",
+  "period": "2025",
+  "institution_name": "Pontificia Universidad Catolica del Ecuador",
+  "voted_at": "2025-12-10 12:44:00"
+}
+```
+
+Respuesta exitosa:
+
+```json
+{
+  "success": true,
+  "message": "Certificado de votacion enviado a Mailpit.",
+  "data": {
+    "endpoint": "voting-certificate",
+    "recipient_email": "votante@puce.edu.ec",
+    "subject": "Certificado de votacion - Tu Voz PUCE",
+    "transport": "smtp"
+  }
+}
+```
+
+## Validaciones Principales
+
+Credenciales de votacion:
+
+- `recipient_email`: requerido, email valido.
+- `recipient_name`: requerido.
+- `process_title`: requerido.
+- `voting_date`: requerido en formato `YYYY-MM-DD`.
+- `start_time`: requerido.
+- `end_time`: requerido.
+- `system_url`: requerido, URL valida.
+- `username`: requerido.
+- `password`: requerido.
+- `support_emails`: opcional, arreglo de emails validos.
+
+Certificado de participacion:
+
+- `recipient_email`: requerido, email valido.
+- `recipient_name`: requerido.
+- `id_number`: requerido.
+- `process_title`: requerido.
+- `period`: requerido.
+- `institution_name`: requerido.
+- `voted_at`: requerido en formato `YYYY-MM-DD HH:mm:ss`.
+
+Si el payload no cumple estas reglas, Laravel responde `422 Unprocessable Entity` con los errores de validacion.
+
+## Pruebas
+
+Ejecutar toda la suite:
+
+```powershell
+php artisan test
+```
+
+Tambien se puede usar el script de Composer:
+
+```powershell
+composer test
+```
+
+Las pruebas de endpoints usan `Mail::fake()`, por lo que no necesitan Mailpit levantado.
+
+## Comandos Utiles
+
+```powershell
+php artisan serve --host=127.0.0.1 --port=8013
+php artisan test
+php artisan route:list
+npm run dev
+npm run build
+```
+
+## Estructura Relevante
+
+```txt
+app/
+  Http/
+    Controllers/Api/V1/EmailController.php
+    Requests/SendVotingCredentialsRequest.php
+    Requests/SendVotingCertificateRequest.php
+  Mail/
+    VotingCredentialsMail.php
+    VotingCertificateMail.php
+resources/
+  views/
+    emails/
+routes/
+  api.php
+tests/
+  Feature/EmailEndpointTest.php
+```
+
+## Consideraciones
+
+- Este servicio esta pensado para pruebas locales con Mailpit.
+- No guarda votos, votantes ni procesos.
+- No autentica por token actualmente; se asume consumo desde el backend CodeIgniter en ambiente controlado.
+- Si Mailpit o el servidor SMTP no estan disponibles, el endpoint responde error `502`.
+- Para produccion se debe cambiar la configuracion SMTP y revisar autenticacion, CORS, logs y variables sensibles.
